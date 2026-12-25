@@ -60,11 +60,17 @@ NUMERIC = {
 }
 
 
-def parse_composite(data: str) -> tuple[dict[str, object], list[str]]:
-    """Return ({name: value}, [unknown tags])."""
+def parse_composite(data: str) -> tuple[dict[str, object], list[tuple[str, str]]]:
+    """Return ({name: value}, [(unknown tag, its value)]).
+
+    An unknown tag is reported with its value, not just its letter.  N (the
+    combat round counter) was undocumented everywhere and only became
+    readable because a capture showed what it carried; the next tag 3K adds
+    deserves the same chance, and a bare letter gives none.
+    """
     parts = data.split(DELIM)
     out: dict[str, object] = {}
-    unknown: list[str] = []
+    unknown: list[tuple[str, str]] = []
 
     i = 0
     while i < len(parts):
@@ -75,7 +81,7 @@ def parse_composite(data: str) -> tuple[dict[str, object], list[str]]:
         name = COMPOSITE_TAGS.get(tag)
         if name is None:
             if tag:
-                unknown.append(tag)
+                unknown.append((tag, value))
             continue
         if name in NUMERIC:
             try:
@@ -374,6 +380,22 @@ SIMPLE = {
 #: Gauge display names.  The white sheet calls them masks; Portal uses them as
 #: the label on the corresponding gauge.
 GAUGE_LABELS = {"BBA": "gp1", "BBB": "gp2", "BBC": "hp", "BBD": "sp"}
+
+#: Codes the MUD has announced but that we have not yet read off the wire.
+#:
+#: The announcement names each one's fields.  It does not give their order,
+#: how they are delimited, or -- for BAH, whose exits are themselves a list --
+#: where one field stops and the next starts.  So nothing here parses them:
+#: four numbers in the wrong order still look like four numbers, and an XP bar
+#: built on a guess is wrong in a way that reads as right.  They fall through
+#: to the unknown-code sampler, which keeps what they carry, and `/mip` shows
+#: it.  One session with these arriving settles the format.
+ANNOUNCED = {
+    "BAH": "the game's own room number, the room's name and its exits "
+           "-- on entering a room, before the room text",
+    "BCA": "total xp, the xp this level started at, the xp for the next "
+           "level, and the level -- about every 2s in a fight",
+}
 
 #: Codes we recognise but do not act on yet.
 KNOWN_UNHANDLED = {

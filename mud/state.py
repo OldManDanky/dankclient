@@ -16,6 +16,11 @@ from . import codes, events
 from .codes import Chat, GlineField, RoomObject, Tell
 from .events import Bus
 
+#: How many distinct payloads to keep for each unknown MIP code.  Three is
+#: enough to see which field moves between frames and which is fixed, and
+#: small enough that a code arriving every two seconds costs nothing.
+UNKNOWN_SAMPLES = 3
+
 #: 3K's party bookkeeping on the Party channel, not anybody talking:
 #: "[PARTY] GOLD divvy called by Friend." and "[PARTY] All gold divvied,
 #: total: 476."  One pair every kill someone divvies, and the Messages window
@@ -131,6 +136,13 @@ class World:
         #: tells and channels in arrival order, for the monitor
         self.messages: deque[dict] = deque(maxlen=500)
         self.unknown_codes: dict[str, int] = {}
+        #: What each unknown code carried, kept verbatim -- a few distinct
+        #: payloads per code, in arrival order.  A count says a code arrived;
+        #: only the payload says what it is, and an unparsed code is exactly
+        #: the one whose shape has to be read off the wire before it can be
+        #: parsed.  Shown by `/mip`, and held in memory only: nothing writes
+        #: these to disk, because a payload can carry a name.
+        self.unknown_data: dict[str, list[str]] = {}
         self._listeners: list[Listener] = []
         self._event_listeners: list[Callable[[str, object], None]] = []
         self._last_code: str | None = None
@@ -302,8 +314,8 @@ class World:
                 # that last health.
                 self._set(self.player, "enemy_pct", None)
                 self._set(self, "enemy_label", "")
-            for tag in unknown:
-                self._count_unknown(f"FFF:{tag}")
+            for tag, value in unknown:
+                self._count_unknown(f"FFF:{tag}", value)
 
         elif code == "DDD":
             # DDD arrives in two distinct roles, which a capture makes obvious
@@ -374,7 +386,13 @@ class World:
             pass
 
         else:
-            self._count_unknown(code)
+            self._count_unknown(code, data)
 
-    def _count_unknown(self, code: str) -> None:
+    def _count_unknown(self, code: str, data: str = "") -> None:
         self.unknown_codes[code] = self.unknown_codes.get(code, 0) + 1
+        held = self.unknown_data.setdefault(code, [])
+        # Distinct payloads, because a code that repeats every two seconds
+        # would otherwise fill the sample with one frame.  Distinct ones are
+        # what show which field varies.
+        if len(held) < UNKNOWN_SAMPLES and data not in held:
+            held.append(data)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from . import events
+from . import codes, events
 
 #: The "/" verbs, grouped by what you are trying to do.  Grouped
 #: because a flat list of thirty-odd commands is a list nobody reads,
@@ -77,6 +77,7 @@ HELP = [
     ('The connection', '', [
         ('/js', 're-send the 3klient handshake'),
         ('/gmcp', 'what the MUD offers over GMCP, and what has arrived; /gmcp <package> for one of them, assembled'),
+        ('/mip', 'MIP codes that arrived without a decoder, and what they carried'),
         ('/prefixes', "show the character settings that mark up 3K's output"),
         ('/prefixes set', 'send them'),
         ('/ansivars', 'read and keep your own colour settings from 3K'),
@@ -231,6 +232,9 @@ def handle(text: str, session, scripts, note) -> bool:
             note("\n".join(_gmcp_package(session, rest.strip())))
         else:
             note("\n".join(session.gmcp.report()))
+
+    elif verb == "mip":
+        note("\n".join(_mip_report(session)))
 
     elif verb in ("name", "lost", "merge"):
         _correct(session, verb, rest, note)
@@ -427,6 +431,53 @@ def _gmcp_package(session, want: str) -> list[str]:
     out = [f"{found}, as it has been assembled:"]
     for key in sorted(held[found]):
         out.append(f"  {key} = {_short(held[found][key])}")
+    return out
+
+
+def _mip_report(session) -> list[str]:
+    """Every MIP code that arrived without a decoder, and what it carried.
+
+    The scanner frames a MIP message on the shape of its header, not on a
+    list of codes it knows, so a code the MUD adds reaches the client the
+    day it is added.  What used to happen then was that the client counted
+    it and dropped what it carried -- which proves the code exists and
+    leaves no way to work out what it means.  The payloads are kept now, and
+    this prints them.
+
+    Codes in codes.ANNOUNCED are listed whether or not they have arrived,
+    because "announced and not seen" is itself an answer: it separates a
+    code the MUD is not sending from one the client is not reading.
+    """
+    world = getattr(session, "world", None)
+    counts = dict(getattr(world, "unknown_codes", {}) or {})
+    held = dict(getattr(world, "unknown_data", {}) or {})
+
+    out: list[str] = []
+    if codes.ANNOUNCED:
+        out.append("Announced by the MUD:")
+        for code, what in sorted(codes.ANNOUNCED.items()):
+            seen = counts.get(code, 0)
+            out.append(f"  {code}  {what}")
+            if not seen:
+                out.append("        not seen yet this session")
+                continue
+            out.append(f"        {seen} so far, carrying:")
+            for payload in held.get(code, []):
+                out.append(f"          {_short(payload)}")
+
+    rest = sorted(c for c in counts if c not in codes.ANNOUNCED)
+    if rest:
+        out.append("")
+        out.append("Other codes with no decoder:")
+        for code in rest:
+            out.append(f"  {code}  x{counts[code]}")
+            for payload in held.get(code, []):
+                out.append(f"        {_short(payload)}")
+    elif not codes.ANNOUNCED:
+        return ["Every MIP code that has arrived has a decoder."]
+    else:
+        out.append("")
+        out.append("Nothing else has arrived without a decoder.")
     return out
 
 

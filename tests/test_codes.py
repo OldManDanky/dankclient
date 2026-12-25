@@ -181,7 +181,9 @@ def test_composite_tolerates_undocumented_tags():
     assert got["hp"] == 31207          # far beyond the documented 0-9999
     assert got["enemy"] == ""          # K~~ clears the enemy
     assert got["round"] == 0           # N was undocumented until we saw the wire
-    assert unknown == ["Z"]            # anything still unknown is reported, not fatal
+    # anything still unknown is reported with its value, not fatal: the letter
+    # alone proves a tag exists and says nothing about what it carries
+    assert unknown == [("Z", "9")]
 
 
 def test_composite_round_counter():

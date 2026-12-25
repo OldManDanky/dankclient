@@ -1,8 +1,13 @@
-"""GMCP: the other protocol, and the one thing it tells us that MIP cannot.
+"""GMCP: the other protocol, and what it tells us that MIP did not.
 
 3Scapes speaks both.  MIP keeps everything it already parses; GMCP is the
-authority on which room this is, because ``Room.Info`` carries the number
-and 3K's wire never has.
+authority on which room this is, because ``Room.Info`` carries the number.
+
+On 3K that used to be the whole story -- its wire carried no room number at
+all, so the mapper there works by dead reckoning.  It is no longer true:
+3K now sends BAH, which carries the game's own room number.  Nothing reads
+it yet (see codes.ANNOUNCED), so the sentence stands for today and not for
+much longer.
 """
 
 from __future__ import annotations
